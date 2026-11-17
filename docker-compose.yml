@@ -1,0 +1,38 @@
+# Deux services : le serveur MLflow et notre API
+services:
+  # ----- Service 1 : le serveur MLflow (tracking + Registry) -----
+  mlflow:
+    # Image officielle, téléchargée depuis le registre ghcr.io
+    image: ghcr.io/mlflow/mlflow:v3.17.1
+    # Base SQLite des runs et du Registry, avec stockage des modèles dans le volume.
+    command:
+      - mlflow
+      - server
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5000"
+      - --backend-store-uri
+      - sqlite:////mlflow/mlflow.db
+      - --artifacts-destination
+      - /mlflow/artifacts
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow-data:/mlflow
+
+  # ----- Service 2 : notre API -----
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      # Utilise le modèle exporté et inclus dans l'image API.
+      MODEL_URI: model
+    depends_on:
+      - mlflow
+    restart: on-failure
+
+# Déclaration du volume nommé utilisé par mlflow
+volumes:
+  mlflow-data:

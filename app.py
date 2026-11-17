@@ -1,3 +1,5 @@
+import os
+from pathlib import Path
 from typing import Literal
 
 import mlflow
@@ -10,12 +12,18 @@ from pydantic import BaseModel
 app = FastAPI(title="API Churn")
 mlflow.set_tracking_uri("sqlite:///mlflow.db")
 
+project_root = Path(__file__).resolve().parent
+model_uri = os.getenv("MODEL_URI", "models:/churn-model@champion")
+if "://" not in model_uri and not Path(model_uri).is_absolute():
+    model_uri = str(project_root / model_uri)
+
 try:
-    model = mlflow.sklearn.load_model("models:/churn-model@champion")
+    model = mlflow.sklearn.load_model(model_uri)
 except Exception as exc:
     raise RuntimeError(
-        "Le modèle champion n'est pas encore enregistré. "
-        "Exécutez d'abord train_mlflow.py puis register_model.py."
+        f"Impossible de charger le modèle depuis '{model_uri}'. "
+        "Définissez MODEL_URI vers un modèle exporté ou exécutez "
+        "train_mlflow.py puis register_model.py."
     ) from exc
 
 
@@ -28,24 +36,25 @@ class Client(BaseModel):
 
 
 @app.get("/health")
-def health():
+def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
 @app.post("/predict")
-def predict(client: Client):
+def predict(client: Client) -> dict[str, int | str]:
     mapping = {"Basique": 0, "Standard": 1, "Premium": 2}
 
-    data = pd.DataFrame([
-        {
-            "age": client.age,
-            "salaire": client.salaire,
-            "abonnement": mapping[client.abonnement],
-            "anciennete": client.anciennete,
-            "consommation": client.consommation,
-        }
-    ])
-
+    data = pd.DataFrame(
+        [
+            {
+                "age": client.age,
+                "salaire": client.salaire,
+                "abonnement": mapping[client.abonnement],
+                "anciennete": client.anciennete,
+                "consommation": client.consommation,
+            }
+        ]
+    )
     data = data[list(model.feature_names_in_)]
     prediction = int(model.predict(data)[0])
 
