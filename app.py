@@ -37,7 +37,7 @@ class Client(BaseModel):
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ko"}
+    return {"status": "ok"}
 
 
 @app.post("/predict")
